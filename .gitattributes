@@ -1,0 +1,2 @@
+# Shell scripts must keep LF endings to run on Linux/PS5 targets
+*.sh text eol=lf
