@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MacBook camera setup</title>
+<style>body{font:16px system-ui;background:#10151d;color:#eef3f8;max-width:850px;margin:auto;padding:26px}a{color:#93c9ff}pre{white-space:pre-wrap;background:#1c2633;padding:18px;border-radius:10px}code{overflow-wrap:anywhere}</style></head>
+<body><h1>MacBook camera setup</h1>
+<p>This controller serves the current <a href="/download/mac_agent.py">Mac camera agent</a>. Run it on the MacBook with Python 3. The agent opens the webcam and sends JPEG frames to this controller; the <a href="/">status page</a> turns green while fresh frames arrive.</p>
+<p>Connect the MacBook to a network that can reach this controller. In Terminal, run:</p>
+<pre id="commands"></pre>
+<p>macOS may ask Terminal or Python for Camera permission. Leave the Terminal window open during capture.</p>
+<p>The agent sends frames only to this controller URL. Stop it with Ctrl+C.</p>
+<script>
+const origin = location.origin;
+document.getElementById('commands').textContent = `mkdir -p ~/ps5-rig-camera && cd ~/ps5-rig-camera
+curl -fsS '${origin}/download/mac_agent.py' -o mac_agent.py
+python3 -m venv .venv
+./.venv/bin/python -m pip install 'opencv-python>=4.8,<5'
+export PS5_CONTROLLER_URL='${origin}'
+./.venv/bin/python mac_agent.py`;
+</script></body></html>

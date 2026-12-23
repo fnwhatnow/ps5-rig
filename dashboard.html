@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>PS5 rig status</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: #10151d; color: #eef3f8; }
+    main { max-width: 1080px; margin: auto; padding: 28px 20px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+    h1 { margin: 0; font-size: 1.7rem; }
+    a { color: #93c9ff; }
+    .muted { color: #a9b7c8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 24px 0; }
+    .card { background: #1c2633; border: 1px solid #344356; border-radius: 12px; padding: 16px; }
+    .label { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .light { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #ef6464; box-shadow: 0 0 10px #ef646477; }
+    .light.green { background: #54d886; box-shadow: 0 0 10px #54d88688; }
+    .detail { color: #b8c6d5; font-size: .9rem; margin-top: 9px; min-height: 2.4em; overflow-wrap: anywhere; }
+    button { margin-top: 10px; padding: 9px 12px; border: 1px solid #81b9e8; border-radius: 8px; background: #254662; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    img { display: block; width: 100%; max-height: 640px; object-fit: contain; background: #05080c; border-radius: 12px; }
+  </style>
+</head>
+<body><main>
+  <header><div><h1>PS5 rig status</h1><p class="muted">Controller, camera, input bridge, and browser runner</p></div></header>
+  <p id="summary" class="muted">Connecting…</p>
+  <div class="grid">
+    <div class="card"><div class="label"><span id="controllerLight" class="light"></span>Controller</div><div id="controllerDetail" class="detail">Waiting</div></div>
+    <div class="card"><div class="label"><span id="macbookLight" class="light"></span>MacBook camera</div><div id="macbookDetail" class="detail">Waiting</div></div>
+    <div class="card"><div class="label"><span id="esp32Light" class="light"></span>ESP32</div><div id="esp32Detail" class="detail">Waiting</div></div>
+    <div class="card"><div class="label"><span id="rp2040Light" class="light"></span>RP2040 UART</div><div id="rp2040Detail" class="detail">Waiting</div></div>
+    <div class="card"><div class="label"><span id="usb_hidLight" class="light"></span>PS5 USB HID</div><div id="usb_hidDetail" class="detail">Waiting</div></div>
+    <div class="card"><div class="label"><span id="monitorLight" class="light"></span>Browser monitor</div><div id="monitorDetail" class="detail">Waiting</div><button id="recoverBrowser" type="button" disabled>Recover browser</button><div id="recoverResult" class="detail" role="status"></div></div>
+  </div>
+  <p><a href="/setup/mac">MacBook setup</a> · Refreshes every five seconds</p>
+  <h2>Latest MacBook frame</h2>
+  <p id="previewHint" class="muted">Waiting for MacBook camera frames.</p>
+  <img id="camera" alt="No camera frame yet">
+</main>
+<script>
+let imageUrl = '';
+document.getElementById('recoverBrowser').addEventListener('click', async () => {
+  const button = document.getElementById('recoverBrowser');
+  button.disabled = true;
+  const result = document.getElementById('recoverResult');
+  result.textContent = 'Requesting browser recovery…';
+  try {
+    const response = await fetch('/monitor/recover', { method: 'POST' });
+    const body = await response.json();
+    result.textContent = response.ok ? 'Recovery requested. Waiting for the monitor.' : `Recovery unavailable: ${body.error || response.status}`;
+  } catch (error) { result.textContent = `Request failed: ${error.message}`; }
+  refresh();
+});
+function setCard(name, state, detail) {
+  document.getElementById(name + 'Light').classList.toggle('green', state === 'green');
+  document.getElementById(name + 'Detail').textContent = detail;
+}
+async function refresh() {
+  try {
+    const response = await fetch('/status/summary', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Status HTTP ${response.status}`);
+    const status = await response.json();
+    document.getElementById('summary').textContent = status.ready ? 'All connections ready' : 'Waiting for connections';
+    setCard('controller', status.controller.state, status.controller.detail);
+    setCard('macbook', status.macbook.state, status.macbook.last_frame_age_s == null ? 'No frames received' : `Last frame ${status.macbook.last_frame_age_s}s ago`);
+    setCard('esp32', status.esp32.state, `${status.esp32.reachable ? 'HTTP reachable' : 'HTTP offline'} · ${status.esp32.last_checkin_age_s == null ? 'No check-in' : `check-in ${status.esp32.last_checkin_age_s}s ago`}`);
+    setCard('rp2040', status.rp2040.state, `UART: ${status.rp2040.reply || 'unknown'}`);
+    setCard('usb_hid', status.usb_hid.state, `Mounted: ${status.usb_hid.usb_mounted} · HID ready: ${status.usb_hid.hid_ready}`);
+    try {
+      const monitorResponse = await fetch('/monitor', { cache: 'no-store' });
+      const monitor = await monitorResponse.json();
+      const checkedAge = monitor.checked_at ? (Date.now() - Date.parse(monitor.checked_at)) / 1000 : Infinity;
+      const healthy = monitor.state === 'healthy' && checkedAge < 30;
+      const heartbeatAge = monitor.heartbeat?.age_s == null ? 'no heartbeat' : `heartbeat ${Math.round(monitor.heartbeat.age_s)}s ago`;
+      const mode = monitor.auto_recover === false ? 'manual recovery' : 'automatic recovery';
+      setCard('monitor', healthy ? 'green' : 'red', `${monitor.state || 'unknown'} · ${mode} · ${heartbeatAge} · recoveries ${monitor.recoveries || 0}`);
+      document.getElementById('recoverBrowser').disabled = !['recovery_needed', 'crash_detected'].includes(monitor.state) || checkedAge >= 30;
+    } catch (error) { setCard('monitor', 'red', `Status unavailable: ${error.message}`); }
+    if (status.macbook.state === 'green') {
+      const frame = await fetch('/camera/latest.jpg', { cache: 'no-store' });
+      if (frame.ok) {
+        const nextUrl = URL.createObjectURL(await frame.blob());
+        document.getElementById('camera').src = nextUrl;
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        imageUrl = nextUrl;
+        document.getElementById('previewHint').textContent = '';
+      } else {
+        document.getElementById('previewHint').textContent = `Camera preview HTTP ${frame.status}`;
+      }
+    } else {
+      document.getElementById('previewHint').textContent = 'Waiting for MacBook camera frames.';
+    }
+  } catch (error) { document.getElementById('summary').textContent = `Status error: ${error.message}`; }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body></html>

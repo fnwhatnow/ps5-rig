@@ -1,0 +1,11 @@
+{
+  "steps": [
+    {
+      "name": "move focus right on home screen",
+      "action": { "type": "key", "key": "RIGHT", "hold_ms": 100 },
+      "settle_s": 0.8,
+      "min_changed_fraction": 0.01
+    }
+  ]
+}
+

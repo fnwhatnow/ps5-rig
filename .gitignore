@@ -1,7 +1,11 @@
-﻿__pycache__/
+__pycache__/
 *.pyc
 .env
 *.env
 captures/
 ps5-screen*.jpg
+
+# Firmware secrets and build artifacts (the compiled image bakes in Wi-Fi credentials)
+firmware/esp32_bridge/config.h
+firmware/**/build/
 
